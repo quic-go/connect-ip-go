@@ -256,7 +256,7 @@ func TestPREF64Configuration(t *testing.T) {
 	prefixes := []netip.Prefix{
 		netip.MustParsePrefix("64:ff9b::/96"),
 		netip.MustParsePrefix("2001:db8:1200::/40"),
-		netip.MustParsePrefix("2001:db8:0:0:1::/32"),
+		netip.MustParsePrefix("2001:db8:1:2::/64"),
 	}
 
 	t.Run("send", func(t *testing.T) {
@@ -319,9 +319,16 @@ func TestPREF64Configuration(t *testing.T) {
 		require.ErrorContains(t,
 			conn.SendPREF64Configuration([]netip.Prefix{
 				netip.MustParsePrefix("64:ff9b::/96"),
+				netip.MustParsePrefix("2001:db8:0:0:1::/32"),
+			}),
+			"invalid NAT64 prefix 1: not a masked prefix",
+		)
+		// the low-order 32 bits can't be encoded in the capsule
+		require.ErrorContains(t,
+			conn.SendPREF64Configuration([]netip.Prefix{
 				netip.MustParsePrefix("64:ff9b::c000:201/96"),
 			}),
-			"invalid NAT64 prefix 1: the low-order 32 bits must be zero",
+			"invalid NAT64 prefix 0: not a masked prefix",
 		)
 	})
 }
