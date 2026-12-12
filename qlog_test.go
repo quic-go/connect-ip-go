@@ -157,7 +157,7 @@ func qlogIPv4Packet(ttl, protocol uint8, src, dst string) qlog.Packet {
 
 func TestQlogReadPacket(t *testing.T) {
 	var recorder events.Recorder
-	datagrams := make(chan []byte, 4)
+	datagrams := make(chan []byte, 6)
 	conn := newProxiedConn(&mockStream{datagrams: datagrams, qlogTrace: &events.Trace{Recorder: &recorder}}, nil)
 	require.NoError(t, conn.AdvertiseRoute([]IPRoute{
 		{StartIP: netip.MustParseAddr("10.0.0.0"), EndIP: netip.MustParseAddr("10.0.0.255"), IPProtocol: 17},
@@ -170,6 +170,9 @@ func TestQlogReadPacket(t *testing.T) {
 	hdr.Dst = net.IPv4(10, 0, 1, 1)
 	datagrams <- append(bytes.Clone(contextIDZero), marshalIPv4Header(t, hdr)...)
 	datagrams <- append(bytes.Clone(contextIDZero), 0x45)
+	// the length fields are logged with their wire values
+	datagrams <- append(append(bytes.Clone(contextIDZero), marshalIPv4Header(t, hdr)...), 0)
+	datagrams <- append(append(bytes.Clone(contextIDZero), ipv6Header...), 0)
 	_, err := conn.ReadPacket(make([]byte, 100))
 	require.NoError(t, err)
 	_, err = conn.ReadPacket(make([]byte, 100))
@@ -197,6 +200,30 @@ func TestQlogReadPacket(t *testing.T) {
 			qlog.PacketProcessed{
 				Source:  qlog.EndpointPeer,
 				Packet:  qlog.Packet{Raw: qlog.RawInfo{Length: 1, PayloadLength: qlog.OmitLength}},
+				Outcome: qlog.PacketDropped,
+				Reason:  qlog.PacketDropInvalid,
+			},
+			qlog.PacketProcessed{
+				Source: qlog.EndpointPeer,
+				Packet: qlog.Packet{
+					Header: qlogIPv4Packet(64, 6, "192.0.2.1", "10.0.1.1").Header, // Total Length: 20
+					Raw:    qlog.RawInfo{Length: 21, PayloadLength: qlog.OmitLength},
+				},
+				Outcome: qlog.PacketDropped,
+				Reason:  qlog.PacketDropInvalid,
+			},
+			qlog.PacketProcessed{
+				Source: qlog.EndpointPeer,
+				Packet: qlog.Packet{
+					Header: qlog.IPv6Header{
+						PayloadLength:      0,
+						NextHeader:         59,
+						HopLimit:           64,
+						SourceAddress:      netip.MustParseAddr("2001:db8::1"),
+						DestinationAddress: netip.MustParseAddr("2001:db8:85a3:8d3:1319:8a2e:370:7348"),
+					},
+					Raw: qlog.RawInfo{Length: 41, PayloadLength: qlog.OmitLength},
+				},
 				Outcome: qlog.PacketDropped,
 				Reason:  qlog.PacketDropInvalid,
 			},
@@ -265,7 +292,7 @@ func TestQlogWritePacket(t *testing.T) {
 func TestQlogIPv6Packet(t *testing.T) {
 	packet := append(composeIPv6Packet(ipProtoHopByHop, ipProtoICMPv6), 128, 0, 0, 0, 0, 0, 0, 0) // Echo Request
 	binary.BigEndian.PutUint16(packet[4:6], 24)
-	src, dst, ipProto, err := parseIPHeader(packet)
+	_, _, ipProto, err := parseIPHeader(packet)
 	require.NoError(t, err)
 	require.Equal(t,
 		qlog.Packet{
@@ -280,7 +307,7 @@ func TestQlogIPv6Packet(t *testing.T) {
 			ICMP:               &qlog.ICMP{Type: 128},
 			Raw:                qlog.RawInfo{Length: 64, PayloadLength: 8},
 		},
-		toQlogPacket(packet, src, dst, ipProto),
+		toQlogPacket(packet, ipProto),
 	)
 }
 
@@ -292,14 +319,14 @@ func TestQlogNonFirstFragment(t *testing.T) {
 	)
 	require.Equal(t,
 		qlog.RawInfo{Length: 28, PayloadLength: qlog.OmitLength},
-		toQlogPacket(ipv4Fragment, netip.Addr{}, netip.Addr{}, 17).Raw,
+		toQlogPacket(ipv4Fragment, 17).Raw,
 	)
 
 	ipv6Fragment := append(composeIPv6Packet(ipProtoFragment, 17), make([]byte, 8)...)
 	ipv6Fragment[ipv6.HeaderLen+2] = 1 // Fragment Offset
 	require.Equal(t,
 		qlog.RawInfo{Length: 56, PayloadLength: qlog.OmitLength},
-		toQlogPacket(ipv6Fragment, netip.Addr{}, netip.Addr{}, ipProtoFragment).Raw,
+		toQlogPacket(ipv6Fragment, ipProtoFragment).Raw,
 	)
 }
 

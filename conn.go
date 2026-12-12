@@ -625,7 +625,7 @@ func (c *Conn) handleIncomingProxiedPacket(data []byte) error {
 	if err != nil {
 		c.recordDroppedPacket(
 			qlog.EndpointPeer,
-			qlog.Packet{Raw: qlog.RawInfo{Length: len(data), PayloadLength: qlog.OmitLength}},
+			qlog.Packet{Header: toQlogHeader(data), Raw: qlog.RawInfo{Length: len(data), PayloadLength: qlog.OmitLength}},
 			qlog.PacketDropInvalid,
 			nil,
 		)
@@ -633,7 +633,7 @@ func (c *Conn) handleIncomingProxiedPacket(data []byte) error {
 	}
 	var qlogPacket qlog.Packet
 	if c.qlogger != nil {
-		qlogPacket = toQlogPacket(data, src, dst, ipProto)
+		qlogPacket = toQlogPacket(data, ipProto)
 	}
 
 	c.mu.Lock()
@@ -739,7 +739,7 @@ func (c *Conn) composeDatagram(b []byte) ([]byte, qlog.Packet, error) {
 	if err != nil {
 		c.recordDroppedPacket(
 			qlog.EndpointApplication,
-			qlog.Packet{Raw: qlog.RawInfo{Length: len(b), PayloadLength: qlog.OmitLength}},
+			qlog.Packet{Header: toQlogHeader(b), Raw: qlog.RawInfo{Length: len(b), PayloadLength: qlog.OmitLength}},
 			qlog.PacketDropInvalid,
 			nil,
 		)
@@ -747,7 +747,7 @@ func (c *Conn) composeDatagram(b []byte) ([]byte, qlog.Packet, error) {
 	}
 	var qlogPacket qlog.Packet
 	if c.qlogger != nil {
-		qlogPacket = toQlogPacket(b, src, dst, ipProto)
+		qlogPacket = toQlogPacket(b, ipProto)
 	}
 
 	c.mu.Lock()
