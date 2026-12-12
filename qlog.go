@@ -100,39 +100,49 @@ func toQlogDNSConfiguration(cfg DNSConfiguration) qlog.DNSConfiguration {
 }
 
 // qlog events are encoded asynchronously, so the representation must not share memory with the packet.
-func toQlogPacket(b []byte, src, dst netip.Addr, ipProto uint8) qlog.Packet {
+func toQlogPacket(b []byte, ipProto uint8) qlog.Packet {
 	payload := upperLayerPayload(b)
-	p := qlog.Packet{Raw: qlog.RawInfo{Length: len(b), PayloadLength: len(payload)}}
+	p := qlog.Packet{Header: toQlogHeader(b), Raw: qlog.RawInfo{Length: len(b), PayloadLength: len(payload)}}
 	// fragments at non-zero fragment offsets don't contain the upper-layer header
 	if payload == nil {
 		p.Raw.PayloadLength = qlog.OmitLength
 	}
 	switch ipVersion(b) {
 	case 4:
-		p.Header = qlog.IPv4Header{
-			TotalLength:        binary.BigEndian.Uint16(b[2:4]),
-			TTL:                b[8],
-			Protocol:           ipProto,
-			SourceAddress:      src,
-			DestinationAddress: dst,
-		}
 		if ipProto == ipProtoICMP {
 			p.ICMP = toQlogICMP(4, payload)
 		}
 	case 6:
-		p.Header = qlog.IPv6Header{
-			PayloadLength:      binary.BigEndian.Uint16(b[4:6]),
-			NextHeader:         b[6],
-			HopLimit:           b[7],
-			SourceAddress:      src,
-			DestinationAddress: dst,
-		}
 		p.UpperLayerProtocol = new(ipProto)
 		if ipProto == ipProtoICMPv6 {
 			p.ICMP = toQlogICMP(6, payload)
 		}
 	}
 	return p
+}
+
+// toQlogHeader returns the fixed IP header, or nil if the packet is too short.
+// It also works for packets rejected by parseIPHeader: the length fields keep their wire values.
+func toQlogHeader(b []byte) qlog.IPHeader {
+	switch {
+	case len(b) >= ipv4.HeaderLen && ipVersion(b) == 4:
+		return qlog.IPv4Header{
+			TotalLength:        binary.BigEndian.Uint16(b[2:4]),
+			TTL:                b[8],
+			Protocol:           b[9],
+			SourceAddress:      netip.AddrFrom4([4]byte(b[12:16])),
+			DestinationAddress: netip.AddrFrom4([4]byte(b[16:20])),
+		}
+	case len(b) >= ipv6.HeaderLen && ipVersion(b) == 6:
+		return qlog.IPv6Header{
+			PayloadLength:      binary.BigEndian.Uint16(b[4:6]),
+			NextHeader:         b[6],
+			HopLimit:           b[7],
+			SourceAddress:      netip.AddrFrom16([16]byte(b[8:24])),
+			DestinationAddress: netip.AddrFrom16([16]byte(b[24:40])),
+		}
+	}
+	return nil
 }
 
 func toQlogICMP(ipVersion uint8, b []byte) *qlog.ICMP {
