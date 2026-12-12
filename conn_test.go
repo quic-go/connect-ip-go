@@ -316,6 +316,13 @@ func TestPREF64Configuration(t *testing.T) {
 			}),
 			"invalid prefix length",
 		)
+		require.ErrorContains(t,
+			conn.SendPREF64Configuration([]netip.Prefix{
+				netip.MustParsePrefix("64:ff9b::/96"),
+				netip.MustParsePrefix("64:ff9b::c000:201/96"),
+			}),
+			"invalid NAT64 prefix 1: the low-order 32 bits must be zero",
+		)
 	})
 }
 

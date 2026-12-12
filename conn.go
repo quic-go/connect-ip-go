@@ -358,6 +358,10 @@ func (c *Conn) SendPREF64Configuration(prefixes []netip.Prefix) error {
 		default:
 			return fmt.Errorf("invalid NAT64 prefix %d: invalid prefix length %d", i, prefix.Bits())
 		}
+		// the PREF64 capsule only carries the high-order 96 bits of the address
+		if addr := prefix.Addr().As16(); [4]byte(addr[12:]) != [4]byte{} {
+			return fmt.Errorf("invalid NAT64 prefix %d: the low-order 32 bits must be zero", i)
+		}
 	}
 	return c.sendCapsule(&pref64Capsule{Prefixes: prefixes})
 }
