@@ -145,7 +145,6 @@ func TestPacketProcessedEvent(t *testing.T) {
 		Source:   EndpointApplication,
 		Packet: Packet{
 			Header: IPv6Header{
-				PayloadLength:      1408,
 				NextHeader:         0, // Hop-by-Hop Options
 				HopLimit:           64,
 				SourceAddress:      netip.MustParseAddr("2001:db8::1"),
@@ -160,7 +159,6 @@ func TestPacketProcessedEvent(t *testing.T) {
 			To: EndpointApplication,
 			Packet: Packet{
 				Header: IPv6Header{
-					PayloadLength:      1240,
 					NextHeader:         58,
 					HopLimit:           64,
 					SourceAddress:      netip.MustParseAddr("2001:db8::2"),
@@ -180,7 +178,6 @@ func TestPacketProcessedEvent(t *testing.T) {
 		"packet": {
 			"header": {
 				"version": 6,
-				"payload_length": 1408,
 				"next_header": 0,
 				"hop_limit": 64,
 				"source_address": "2001:db8::1",
@@ -196,7 +193,6 @@ func TestPacketProcessedEvent(t *testing.T) {
 			"packet": {
 				"header": {
 					"version": 6,
-					"payload_length": 1240,
 					"next_header": 58,
 					"hop_limit": 64,
 					"source_address": "2001:db8::2",

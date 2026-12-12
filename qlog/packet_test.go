@@ -21,7 +21,6 @@ func checkPacket(t *testing.T, p Packet, expected string) {
 func TestIPv4Packet(t *testing.T) {
 	checkPacket(t, Packet{
 		Header: IPv4Header{
-			TotalLength:        28,
 			TTL:                64,
 			Protocol:           1,
 			SourceAddress:      netip.MustParseAddr("192.0.2.1"),
@@ -32,7 +31,6 @@ func TestIPv4Packet(t *testing.T) {
 	}, `{
 		"header": {
 			"version": 4,
-			"total_length": 28,
 			"ttl": 64,
 			"protocol": 1,
 			"source_address": "192.0.2.1",

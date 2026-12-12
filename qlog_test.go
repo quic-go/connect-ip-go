@@ -145,7 +145,6 @@ func TestQlogUnknownCapsule(t *testing.T) {
 func qlogIPv4Packet(ttl, protocol uint8, src, dst string) qlog.Packet {
 	return qlog.Packet{
 		Header: qlog.IPv4Header{
-			TotalLength:        20,
 			TTL:                ttl,
 			Protocol:           protocol,
 			SourceAddress:      netip.MustParseAddr(src),
@@ -246,7 +245,6 @@ func TestQlogWritePacket(t *testing.T) {
 					To: qlog.EndpointApplication,
 					Packet: qlog.Packet{
 						Header: qlog.IPv4Header{
-							TotalLength:        48,
 							TTL:                64,
 							Protocol:           1,
 							SourceAddress:      netip.MustParseAddr("10.0.0.1"),
@@ -270,7 +268,6 @@ func TestQlogIPv6Packet(t *testing.T) {
 	require.Equal(t,
 		qlog.Packet{
 			Header: qlog.IPv6Header{
-				PayloadLength:      24,
 				NextHeader:         ipProtoHopByHop,
 				HopLimit:           64,
 				SourceAddress:      netip.MustParseAddr("2001:db8::1"),

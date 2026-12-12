@@ -110,7 +110,6 @@ func toQlogPacket(b []byte, src, dst netip.Addr, ipProto uint8) qlog.Packet {
 	switch ipVersion(b) {
 	case 4:
 		p.Header = qlog.IPv4Header{
-			TotalLength:        binary.BigEndian.Uint16(b[2:4]),
 			TTL:                b[8],
 			Protocol:           ipProto,
 			SourceAddress:      src,
@@ -121,7 +120,6 @@ func toQlogPacket(b []byte, src, dst netip.Addr, ipProto uint8) qlog.Packet {
 		}
 	case 6:
 		p.Header = qlog.IPv6Header{
-			PayloadLength:      binary.BigEndian.Uint16(b[4:6]),
 			NextHeader:         b[6],
 			HopLimit:           b[7],
 			SourceAddress:      src,
@@ -157,7 +155,6 @@ func toQlogICMPPacket(p *icmpPacket, length int) qlog.Packet {
 	if p.Src.Is4() {
 		return qlog.Packet{
 			Header: qlog.IPv4Header{
-				TotalLength:        uint16(length),
 				TTL:                icmpHopLimit,
 				Protocol:           ipProtoICMP,
 				SourceAddress:      p.Src,
@@ -169,7 +166,6 @@ func toQlogICMPPacket(p *icmpPacket, length int) qlog.Packet {
 	}
 	return qlog.Packet{
 		Header: qlog.IPv6Header{
-			PayloadLength:      uint16(length - ipv6.HeaderLen),
 			NextHeader:         ipProtoICMPv6,
 			HopLimit:           icmpHopLimit,
 			SourceAddress:      p.Src,

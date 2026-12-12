@@ -79,7 +79,6 @@ func (p Packet) encode(enc *jsontext.Encoder) error {
 
 // An IPv4Header is the header of an IPv4 packet.
 type IPv4Header struct {
-	TotalLength        uint16
 	TTL                uint8
 	Protocol           uint8
 	SourceAddress      netip.Addr
@@ -91,8 +90,6 @@ func (hdr IPv4Header) encode(enc *jsontext.Encoder) error {
 	h.WriteToken(jsontext.BeginObject)
 	h.WriteToken(jsontext.String("version"))
 	h.WriteToken(jsontext.Uint(4))
-	h.WriteToken(jsontext.String("total_length"))
-	h.WriteToken(jsontext.Uint(uint64(hdr.TotalLength)))
 	h.WriteToken(jsontext.String("ttl"))
 	h.WriteToken(jsontext.Uint(uint64(hdr.TTL)))
 	h.WriteToken(jsontext.String("protocol"))
@@ -107,7 +104,6 @@ func (hdr IPv4Header) encode(enc *jsontext.Encoder) error {
 
 // An IPv6Header is the fixed header of an IPv6 packet.
 type IPv6Header struct {
-	PayloadLength      uint16
 	NextHeader         uint8
 	HopLimit           uint8
 	SourceAddress      netip.Addr
@@ -119,8 +115,6 @@ func (hdr IPv6Header) encode(enc *jsontext.Encoder) error {
 	h.WriteToken(jsontext.BeginObject)
 	h.WriteToken(jsontext.String("version"))
 	h.WriteToken(jsontext.Uint(6))
-	h.WriteToken(jsontext.String("payload_length"))
-	h.WriteToken(jsontext.Uint(uint64(hdr.PayloadLength)))
 	h.WriteToken(jsontext.String("next_header"))
 	h.WriteToken(jsontext.Uint(uint64(hdr.NextHeader)))
 	h.WriteToken(jsontext.String("hop_limit"))
