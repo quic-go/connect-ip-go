@@ -55,8 +55,11 @@ func (r *Request) Header() http.Header { return r.req.Header }
 func (r *Request) httpRequest() *http.Request { return r.req }
 
 // ProxyRequest is the parsed CONNECT-IP request returned from ParseProxyRequest.
-// It currently doesn't have any fields, since connect-ip-go doesn't support IP flow forwarding.
-type ProxyRequest struct{}
+// It currently doesn't have any exported fields, since connect-ip-go doesn't support IP flow forwarding.
+// The zero value is not valid.
+type ProxyRequest struct {
+	ctx context.Context
+}
 
 // ProxyRequestParseError is returned from ParseProxyRequest if parsing the CONNECT-IP request fails.
 // It is recommended that the request is rejected with the corresponding HTTP status code.
@@ -126,5 +129,5 @@ func ParseProxyRequest(r *http.Request, template *uritemplate.Template) (*ProxyR
 		}
 	}
 
-	return &ProxyRequest{}, nil
+	return &ProxyRequest{ctx: r.Context()}, nil
 }
