@@ -69,7 +69,20 @@ func (c *ClientConn) dial(req *Request, closeConn func() error) (*Conn, *http.Re
 		return nil, nil, fmt.Errorf("connect-ip: failed to send request: %w", err)
 	}
 	// TODO: optimistically return the connection
-	rsp, err := rstr.ReadResponse()
+	var rsp *http.Response
+	done := make(chan struct{})
+	go func() {
+		rsp, err = rstr.ReadResponse()
+		close(done)
+	}()
+	select {
+	case <-httpReq.Context().Done():
+		rstr.CancelWrite(quic.StreamErrorCode(http3.ErrCodeRequestCanceled))
+		rstr.CancelRead(quic.StreamErrorCode(http3.ErrCodeRequestCanceled))
+		<-done
+		return nil, nil, context.Cause(httpReq.Context())
+	case <-done:
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("connect-ip: failed to read response: %w", err)
 	}
