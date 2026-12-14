@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"testing"
 	"time"
@@ -19,6 +20,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 )
+
+type wrappedResponseWriter struct{ http.ResponseWriter }
+
+func (w *wrappedResponseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func setupConns(t *testing.T) (client, server *Conn) {
 	t.Helper()
@@ -41,7 +46,8 @@ func setupConnsWithTracers(t *testing.T, clientTracer, serverTracer func(context
 		mreq, err := ParseProxyRequest(r, template)
 		require.NoError(t, err)
 
-		conn, err := p.Proxy(w, mreq)
+		// wrap the ResponseWriter, like middleware does
+		conn, err := p.Proxy(&wrappedResponseWriter{w}, mreq)
 		require.NoError(t, err)
 		connChan <- conn
 	})
@@ -75,6 +81,14 @@ func setupConnsWithTracers(t *testing.T, clientTracer, serverTracer func(context
 		return client, conn
 	}
 	return client, server
+}
+
+func TestProxyRequiresHTTP3(t *testing.T) {
+	rec := httptest.NewRecorder()
+	_, err := (&Proxy{}).Proxy(rec, &ProxyRequest{})
+	require.EqualError(t, err, "connect-ip: not an HTTP/3 ResponseWriter")
+	require.Empty(t, rec.Header())
+	require.False(t, rec.Flushed)
 }
 
 func TestAddressAssignment(t *testing.T) {
