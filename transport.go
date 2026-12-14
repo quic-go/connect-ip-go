@@ -19,6 +19,7 @@ const defaultInitialPacketSize = 1350
 type Transport struct {
 	// TLSClientConfig is the TLS client config used when dialing the QUIC connection to the proxy.
 	// It must set the "h3" ALPN.
+	// If ServerName is empty, the hostname of the request URL is used.
 	TLSClientConfig *tls.Config
 
 	// QUICConfig is the QUIC config used when dialing the QUIC connection.
@@ -48,6 +49,10 @@ func (t *Transport) Dial(req *Request) (*Conn, *http.Response, error) {
 	tlsConf := t.TLSClientConfig
 	if tlsConf == nil {
 		tlsConf = &tls.Config{NextProtos: []string{http3.NextProtoH3}}
+	}
+	if tlsConf.ServerName == "" {
+		tlsConf = tlsConf.Clone()
+		tlsConf.ServerName = httpReq.URL.Hostname()
 	}
 	dial := t.DialAddr
 	if dial == nil {
