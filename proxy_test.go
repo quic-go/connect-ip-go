@@ -108,6 +108,18 @@ func TestAddressAssignment(t *testing.T) {
 	assigned, err = server.ReceiveAddressAssignment(ctx)
 	require.NoError(t, err)
 	require.Empty(t, assigned)
+
+	// an assignment queued right before closing is delivered
+	require.NoError(t, client.AssignAddresses([]netip.Prefix{pref1}))
+	require.NoError(t, client.Close())
+	assigned, err = server.ReceiveAddressAssignment(ctx)
+	require.NoError(t, err)
+	require.Equal(t, []AssignedAddress{{IPPrefix: pref1}}, assigned)
+	_, err = server.ReceiveAddressAssignment(ctx)
+	var closeErr *CloseError
+	require.ErrorAs(t, err, &closeErr)
+	require.True(t, closeErr.Remote)
+	require.NoError(t, closeErr.Unwrap())
 }
 
 func TestRouteAdvertisement(t *testing.T) {
