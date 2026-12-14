@@ -42,7 +42,7 @@ func TestProxyRequestParsing(t *testing.T) {
 		req := newRequest("https://localhost:1234/masque/ip")
 		r, err := ParseProxyRequest(req, template)
 		require.NoError(t, err)
-		require.Equal(t, &ProxyRequest{}, r)
+		require.Equal(t, &ProxyRequest{ctx: req.Context()}, r)
 	})
 
 	t.Run("reject templates with variables", func(t *testing.T) {
