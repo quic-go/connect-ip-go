@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"io"
 	"net/netip"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/quic-go/quic-go"
+	h3qlog "github.com/quic-go/quic-go/http3/qlog"
 	"github.com/quic-go/quic-go/qlogwriter"
 	"github.com/quic-go/quic-go/qlogwriter/jsontext"
 
@@ -68,6 +70,11 @@ func decode(t *testing.T, data string) (string, string) {
 	require.Equal(t, 42*time.Second, time.Duration(result.Time*1e6)*time.Nanosecond)
 
 	return result.Name, string(result.Data)
+}
+
+func TestEventSchemaHTTPDraftVersion(t *testing.T) {
+	// The http and http3 schemas are defined in the same draft.
+	require.Equal(t, strings.Replace(h3qlog.EventSchema, ":http3-", ":http-", 1), EventSchemaHTTP)
 }
 
 func TestRawInfo(t *testing.T) {

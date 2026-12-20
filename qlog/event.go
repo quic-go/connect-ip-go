@@ -10,9 +10,9 @@ import (
 
 const (
 	// EventSchemaHTTP is the qlog event schema for the HTTP Capsule Protocol,
-	// defined in draft-ietf-quic-qlog-h3-events-14.
+	// defined in draft-ietf-quic-qlog-h3-events-16.
 	// It defines the http:capsule_created and http:capsule_parsed events.
-	EventSchemaHTTP = "urn:ietf:params:qlog:events:http-14"
+	EventSchemaHTTP = "urn:ietf:params:qlog:events:http-16"
 	// EventSchemaConnectIP is the qlog event schema for CONNECT-IP,
 	// defined in draft-seemann-masque-connect-ip-qlog-00.
 	EventSchemaConnectIP = "urn:ietf:params:qlog:events:http#connect-ip-00"
