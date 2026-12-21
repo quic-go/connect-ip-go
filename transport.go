@@ -30,7 +30,8 @@ type Transport struct {
 }
 
 // Dial opens a QUIC connection to the proxy and then dials a proxied connection.
-// Closing the returned Conn also closes the QUIC connection to the proxy.
+// Closing the returned Conn also closes the QUIC connection to the proxy,
+// once the proxy has closed its side of the stream, or after 1s.
 // To establish multiple proxied connections over one proxy connection, use [Transport.NewClientConn].
 func (t *Transport) Dial(req *Request) (*Conn, *http.Response, error) {
 	httpReq := req.httpRequest()

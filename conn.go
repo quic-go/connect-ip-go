@@ -72,7 +72,7 @@ const minMTU = 1280
 // falls behind reading the stream or the application falls behind receiving updates.
 const maxQueuedCapsules = 128
 
-// closeTimeout bounds how long Close waits for the peer to close the stream,
+// closeTimeout bounds how long we wait for the peer to close the stream
 // before closing the QUIC connection.
 const closeTimeout = time.Second
 
