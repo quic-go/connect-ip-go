@@ -821,12 +821,16 @@ func TestSendLargeDatagrams(t *testing.T) {
 
 func TestWritePacketAfterRemoteClose(t *testing.T) {
 	toRead := make(chan []byte)
-	conn := newProxiedConn(&mockStream{toRead: toRead}, nil)
+	// ReceiveDatagram returns io.EOF, possibly before the connection is closed.
+	conn := newProxiedConn(&mockStream{toRead: toRead, datagrams: make(chan []byte)}, nil)
 	close(toRead) // the peer closes the stream
 
-	_, err := conn.Routes(context.Background())
-	require.ErrorIs(t, err, net.ErrClosed)
+	_, err := conn.ReadPacket(make([]byte, 100))
 	var closeErr *CloseError
+	require.ErrorAs(t, err, &closeErr)
+	require.NoError(t, closeErr.Unwrap())
+	_, err = conn.Routes(context.Background())
+	require.ErrorIs(t, err, net.ErrClosed)
 	require.ErrorAs(t, err, &closeErr)
 	require.True(t, closeErr.Remote)
 	require.NoError(t, closeErr.Unwrap())
@@ -834,4 +838,11 @@ func TestWritePacketAfterRemoteClose(t *testing.T) {
 	// like an HTTP/3 stream does until its send side is closed.
 	_, err = conn.WritePacket(bytes.Clone(ipv6Header))
 	require.ErrorIs(t, err, net.ErrClosed)
+
+	// The peer's STOP_SENDING can be processed before its FIN.
+	conn = newProxiedConn(&mockStream{sendDatagramErr: &http3.Error{Remote: true, ErrorCode: http3.ErrCodeNoError}}, nil)
+	require.NoError(t, conn.AssignAddresses([]netip.Prefix{netip.MustParsePrefix("2001:db8:85a3::/48")}))
+	_, err = conn.WritePacket(bytes.Clone(ipv6Header))
+	require.ErrorAs(t, err, &closeErr)
+	require.NoError(t, closeErr.Unwrap())
 }
