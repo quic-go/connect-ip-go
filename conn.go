@@ -136,10 +136,11 @@ func newProxiedConn(str http3Stream, closeConn func() error) *Conn {
 		c.qloggerProducers = 1
 	}
 	go func() {
-		err := c.readFromStream()
+		// A close with H3_NO_ERROR is handled like a FIN.
+		err := closeCause(c.readFromStream())
 		c.mu.Lock()
 		if c.ctx.Err() == nil {
-			c.ctxCancel(&CloseError{Remote: true, err: closeCause(err)})
+			c.ctxCancel(&CloseError{Remote: true, err: err})
 			if err != nil {
 				// Abort without consuming the remaining capsule payload.
 				c.str.CancelRead(quic.StreamErrorCode(http3.ErrCodeExcessiveLoad))
@@ -171,7 +172,7 @@ func newProxiedConn(str http3Stream, closeConn func() error) *Conn {
 			}
 			c.mu.Unlock()
 		}
-		c.writeDone <- err
+		c.writeDone <- closeCause(err)
 		close(c.writeDone)
 	}()
 	return c
@@ -540,7 +541,9 @@ func (c *Conn) writeToStream() error {
 			c.mu.Unlock()
 
 			if w.Fin {
-				return c.str.Close()
+				// Close fails if the peer stopped reading. The FIN doesn't matter then.
+				_ = c.str.Close()
+				return nil
 			}
 			n, err := c.str.Write(w.Data)
 			if err != nil && c.ctx.Err() != nil {

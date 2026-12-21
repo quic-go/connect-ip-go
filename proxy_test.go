@@ -365,6 +365,7 @@ func TestClosing(t *testing.T) {
 
 	_, err = server.WritePacket(ipv6Packet)
 	require.ErrorIs(t, err, net.ErrClosed)
+	require.NoError(t, server.Close())
 }
 
 func TestClosingConnection(t *testing.T) {
@@ -380,6 +381,7 @@ func TestClosingConnection(t *testing.T) {
 	require.ErrorAs(t, err, &closeErr)
 	require.True(t, closeErr.Remote)
 	require.NoError(t, closeErr.Unwrap())
+	require.NoError(t, server.Close())
 
 	_, err = client.Routes(ctx)
 	require.ErrorIs(t, err, net.ErrClosed)
