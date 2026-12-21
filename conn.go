@@ -850,9 +850,12 @@ func (c *Conn) Close() error {
 	}
 	// The peer closes the stream once it has read all capsules.
 	// Closing the QUIC connection earlier would discard capsules that weren't delivered yet.
-	select {
-	case <-c.readDone:
-	case <-time.After(closeTimeout):
-	}
-	return errors.Join(err, c.closeConn())
+	go func() {
+		select {
+		case <-c.readDone:
+		case <-time.After(closeTimeout):
+		}
+		_ = c.closeConn()
+	}()
+	return err
 }
