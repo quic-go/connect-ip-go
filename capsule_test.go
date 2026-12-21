@@ -708,13 +708,6 @@ func TestWriteDNSAssignCapsuleSortsServiceParameters(t *testing.T) {
 }
 
 func TestParseDNSAssignCapsuleInvalid(t *testing.T) {
-	t.Run("capsule size limit", func(t *testing.T) {
-		payload := make([]byte, maxDNSAssignCapsuleSize+1)
-
-		_, err := parseDNSAssignCapsule(newCapsuleReader(t, capsuleTypeDNSAssign, payload))
-		require.ErrorContains(t, err, "DNS_ASSIGN capsule too large")
-	})
-
 	t.Run("zero service priority", func(t *testing.T) {
 		payload := quicvarint.Append(nil, 1)
 		payload = append(payload, 0, 0)
@@ -756,6 +749,41 @@ func TestParseDNSAssignCapsuleInvalid(t *testing.T) {
 
 		_, err := parseDNSAssignCapsule(newCapsuleReader(t, capsuleTypeDNSAssign, payload))
 		require.ErrorContains(t, err, "domain name too long")
+	})
+
+	t.Run("domain memory limit", func(t *testing.T) {
+		payload := quicvarint.Append(nil, 2)
+		payload = appendDomain(payload, "")
+		payload = appendDomain(payload, "")
+
+		_, _, err := parseCounted(newCapsuleReader(t, capsuleTypeDNSAssign, payload), dnsValueOverhead, parseDomain)
+		require.ErrorIs(t, err, errDNSAssignMemoryLimit)
+	})
+
+	t.Run("domain name memory limit", func(t *testing.T) {
+		_, _, err := parseDomain(newCapsuleReader(t, capsuleTypeDNSAssign, appendDomain(nil, "example")), 0)
+		require.ErrorIs(t, err, errDNSAssignMemoryLimit)
+	})
+
+	t.Run("configuration memory limit", func(t *testing.T) {
+		// Each configuration is charged for 3 IPv4 addresses, the nameserver and itself.
+		// With these 5 values, the budget runs out when charging the last configuration.
+		var payload []byte
+		for range maxDNSAssignMemory/(5*dnsValueOverhead) + 1 {
+			payload = quicvarint.Append(payload, 1) // Nameserver Count
+			payload = binary.BigEndian.AppendUint16(payload, 1)
+			payload = quicvarint.Append(payload, 3) // IPv4 Address Count
+			payload = append(payload, 192, 0, 2, 1, 192, 0, 2, 2, 192, 0, 2, 3)
+			payload = quicvarint.Append(payload, 0) // IPv6 Address Count
+			payload = appendDomain(payload, "")
+			payload = quicvarint.Append(payload, 0) // Service Parameters Length
+			payload = quicvarint.Append(payload, 0) // Internal Domain Count
+			payload = quicvarint.Append(payload, 0) // Search Domain Count
+		}
+
+		_, err := parseDNSAssignCapsule(newCapsuleReader(t, capsuleTypeDNSAssign, payload))
+		require.ErrorIs(t, err, errDNSAssignMemoryLimit)
+		require.ErrorContains(t, err, "parsing DNS_ASSIGN configuration")
 	})
 
 	t.Run("domain must use A-label form", func(t *testing.T) {
@@ -874,6 +902,25 @@ func TestParseDNSAssignCapsuleInvalid(t *testing.T) {
 			_, err := parseDNSAssignCapsule(r)
 			return err
 		})
+	})
+
+	t.Run("service parameters memory limit", func(t *testing.T) {
+		payload := binary.BigEndian.AppendUint16(nil, 1)
+		payload = quicvarint.Append(payload, 0) // IPv4 Address Count
+		payload = quicvarint.Append(payload, 0) // IPv6 Address Count
+		payload = appendDomain(payload, "")
+		payload = quicvarint.Append(payload, 4)
+		payload = append(payload, 0, 3, 0, 0) // port, with an empty value
+
+		// the parameter bytes exceed the budget
+		_, _, err := parseDNSNameserver(newCapsuleReader(t, capsuleTypeDNSAssign, payload), 3)
+		require.ErrorIs(t, err, errDNSAssignMemoryLimit)
+		// the parameter itself exceeds the budget
+		_, _, err = parseDNSNameserver(newCapsuleReader(t, capsuleTypeDNSAssign, payload), 4+dnsValueOverhead-1)
+		require.ErrorIs(t, err, errDNSAssignMemoryLimit)
+		_, remaining, err := parseDNSNameserver(newCapsuleReader(t, capsuleTypeDNSAssign, payload), 4+dnsValueOverhead)
+		require.NoError(t, err)
+		require.Zero(t, remaining)
 	})
 }
 
