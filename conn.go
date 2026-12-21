@@ -163,7 +163,7 @@ func newProxiedConn(str http3Stream, closeConn func() error) *Conn {
 		if err != nil {
 			c.mu.Lock()
 			if c.ctx.Err() == nil {
-				c.ctxCancel(&CloseError{Remote: true, err: closeCause(err)})
+				c.ctxCancel(&CloseError{Remote: true, err: err})
 				c.str.CancelRead(quic.StreamErrorCode(http3.ErrCodeExcessiveLoad))
 				c.str.CancelWrite(quic.StreamErrorCode(http3.ErrCodeExcessiveLoad))
 			} else {
@@ -172,7 +172,7 @@ func newProxiedConn(str http3Stream, closeConn func() error) *Conn {
 			}
 			c.mu.Unlock()
 		}
-		c.writeDone <- closeCause(err)
+		c.writeDone <- err
 		close(c.writeDone)
 	}()
 	return c
@@ -551,7 +551,8 @@ func (c *Conn) writeToStream() error {
 				err = c.str.TryWriteAll(w.Data[n:])
 			}
 			if err != nil {
-				return err
+				// Don't abort if the peer stopped reading with H3_NO_ERROR.
+				return closeCause(err)
 			}
 		}
 	}
