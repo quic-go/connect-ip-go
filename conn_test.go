@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"net/netip"
@@ -46,6 +47,8 @@ type mockStream struct {
 	datagrams       <-chan []byte // if set, ReceiveDatagram returns io.EOF once it's drained
 	sendDatagramErr error
 	sendDatagram    func([]byte) error
+	writeErr        error
+	closeErr        error
 	writeStarted    chan struct{}
 	written         chan<- []byte
 	qlogTrace       qlogwriter.Trace
@@ -72,6 +75,9 @@ func (m *mockStream) Write(p []byte) (int, error) {
 		close(m.writeStarted)
 		m.writeStarted = nil
 	}
+	if m.writeErr != nil {
+		return 0, m.writeErr
+	}
 	if m.written != nil {
 		m.written <- bytes.Clone(p)
 	}
@@ -81,7 +87,7 @@ func (m *mockStream) TryWriteAll(p []byte) error {
 	_, err := m.Write(p)
 	return err
 }
-func (m *mockStream) Close() error                     { return nil }
+func (m *mockStream) Close() error                     { return m.closeErr }
 func (m *mockStream) CancelWrite(quic.StreamErrorCode) {}
 func (m *mockStream) Context() context.Context         { return context.Background() }
 func (m *mockStream) SetWriteDeadline(time.Time) error { return nil }
@@ -826,7 +832,8 @@ func TestSendLargeDatagrams(t *testing.T) {
 func TestWritePacketAfterRemoteClose(t *testing.T) {
 	toRead := make(chan []byte)
 	// ReceiveDatagram returns io.EOF, possibly before the connection is closed.
-	conn := newProxiedConn(&mockStream{toRead: toRead, datagrams: make(chan []byte)}, nil)
+	// quic-go fails Close once the peer sent STOP_SENDING.
+	conn := newProxiedConn(&mockStream{toRead: toRead, datagrams: make(chan []byte), closeErr: errors.New("close called for canceled stream 0")}, nil)
 	close(toRead) // the peer closes the stream
 
 	_, err := conn.ReadPacket(make([]byte, 100))
@@ -842,6 +849,7 @@ func TestWritePacketAfterRemoteClose(t *testing.T) {
 	// like an HTTP/3 stream does until its send side is closed.
 	_, err = conn.WritePacket(bytes.Clone(ipv6Header))
 	require.ErrorIs(t, err, net.ErrClosed)
+	require.NoError(t, conn.Close())
 
 	// The peer's STOP_SENDING can be processed before its FIN.
 	conn = newProxiedConn(&mockStream{sendDatagramErr: &http3.Error{Remote: true, ErrorCode: http3.ErrCodeNoError}}, nil)
@@ -849,4 +857,16 @@ func TestWritePacketAfterRemoteClose(t *testing.T) {
 	_, err = conn.WritePacket(bytes.Clone(ipv6Header))
 	require.ErrorAs(t, err, &closeErr)
 	require.NoError(t, closeErr.Unwrap())
+
+	// The peer stops reading with H3_NO_ERROR. Its last capsules are still delivered.
+	toRead = make(chan []byte)
+	writeStarted := make(chan struct{})
+	conn = newProxiedConn(&mockStream{toRead: toRead, writeStarted: writeStarted, writeErr: &http3.Error{ErrorCode: http3.ErrCodeNoError, Remote: true}}, nil)
+	require.NoError(t, conn.AssignAddresses(nil))
+	<-writeStarted
+	toRead <- (&routeAdvertisementCapsule{}).append(nil)
+	_, err = conn.Routes(context.Background())
+	require.NoError(t, err)
+	close(toRead)
+	require.NoError(t, conn.Close())
 }
