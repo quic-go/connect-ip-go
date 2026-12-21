@@ -101,6 +101,7 @@ func TestNewClientConnSharesHTTP3Connection(t *testing.T) {
 		}
 	})
 	mux.HandleFunc("GET /hello", func(http.ResponseWriter, *http.Request) {})
+	mux.HandleFunc("/blocked", func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
 	s := http3.Server{Handler: mux, TLSConfig: tlsConf, EnableDatagrams: true}
 	go func() { s.Serve(ln) }()
 	defer s.Close()
@@ -125,6 +126,13 @@ func TestNewClientConnSharesHTTP3Connection(t *testing.T) {
 	}
 
 	checkHTTP()
+	// the server never responds
+	blockedCtx, blockedCancel := context.WithCancel(ctx)
+	time.AfterFunc(100*time.Millisecond, blockedCancel)
+	blockedReq, err := NewRequest(blockedCtx, uritemplate.MustNew(url+"/blocked"))
+	require.NoError(t, err)
+	_, _, err = NewClientConn(h3conn).Dial(blockedReq)
+	require.ErrorIs(t, err, context.Canceled)
 	req, err := NewRequest(ctx, template)
 	require.NoError(t, err)
 	tunnel, rsp, err := NewClientConn(h3conn).Dial(req)
