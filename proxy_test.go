@@ -298,9 +298,11 @@ func TestClosing(t *testing.T) {
 	}()
 
 	require.NoError(t, client.Close())
-	_, err := client.ReceiveAddressAssignment(context.Background())
-	require.ErrorIs(t, err, net.ErrClosed)
 	var closeErr *CloseError
+	_, err := server.ReadPacket([]byte{0})
+	require.ErrorAs(t, err, &closeErr)
+	_, err = client.ReceiveAddressAssignment(context.Background())
+	require.ErrorIs(t, err, net.ErrClosed)
 	require.ErrorAs(t, err, &closeErr)
 	require.False(t, closeErr.Remote)
 	require.NoError(t, closeErr.Unwrap())
@@ -335,8 +337,6 @@ func TestClosing(t *testing.T) {
 		t.Fatal("timeout")
 	}
 
-	_, err = server.ReadPacket([]byte{0})
-	require.ErrorIs(t, err, net.ErrClosed)
 	_, err = server.WritePacket(ipv6Packet)
 	require.ErrorIs(t, err, net.ErrClosed)
 }

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
-	"io"
 	"net"
 	"net/netip"
 	"testing"
@@ -176,7 +175,7 @@ func TestQlogReadPacket(t *testing.T) {
 	_, err := conn.ReadPacket(make([]byte, 100))
 	require.NoError(t, err)
 	_, err = conn.ReadPacket(make([]byte, 100))
-	require.ErrorIs(t, err, io.EOF) // all remaining packets were dropped
+	require.ErrorIs(t, err, net.ErrClosed) // all remaining packets were dropped
 
 	require.Equal(t,
 		[]qlogwriter.Event{

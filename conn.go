@@ -595,6 +595,18 @@ func (c *Conn) removeQlogProducer() {
 	}
 }
 
+// closeError converts the error of a datagram operation into a *CloseError.
+// Datagram operations can fail before readFromStream closes the connection.
+func (c *Conn) closeError(err error) error {
+	if cause := context.Cause(c.ctx); cause != nil {
+		return cause
+	}
+	if errors.Is(err, io.EOF) {
+		err = nil
+	}
+	return &CloseError{Remote: true, err: closeCause(err)}
+}
+
 func (c *Conn) ReadPacket(b []byte) (n int, err error) {
 	if c.qlogger != nil && c.addQlogProducer() {
 		defer c.removeQlogProducer()
@@ -602,7 +614,7 @@ func (c *Conn) ReadPacket(b []byte) (n int, err error) {
 start:
 	data, err := c.str.ReceiveDatagram(c.ctx)
 	if err != nil {
-		return 0, err
+		return 0, c.closeError(err)
 	}
 	contextID, n, err := quicvarint.Parse(data)
 	if err != nil {
@@ -723,12 +735,7 @@ func (c *Conn) WritePacket(b []byte) (icmp []byte, err error) {
 			return icmpPacket, nil
 		}
 		c.recordDroppedPacket(qlog.EndpointApplication, qlogPacket, qlog.PacketDropSendError, nil)
-		select {
-		case <-c.ctx.Done():
-			return nil, context.Cause(c.ctx)
-		default:
-			return nil, err
-		}
+		return nil, c.closeError(err)
 	}
 	c.recordForwardedPacket(qlog.EndpointApplication, qlogPacket)
 	return nil, nil
