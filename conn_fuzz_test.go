@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"io"
 	"net"
 	"net/netip"
 	"testing"
@@ -14,6 +15,7 @@ import (
 
 	ossfuzzseeds "github.com/quic-go/go-ossfuzz-seeds"
 	"github.com/quic-go/quic-go"
+	"github.com/quic-go/quic-go/qlogwriter"
 	"github.com/quic-go/quic-go/quicvarint"
 
 	"github.com/stretchr/testify/require"
@@ -69,11 +71,15 @@ func newFuzzConn(
 		capsules = (&routeAdvertisementCapsule{IPAddressRanges: fuzzPeerRoutes}).append(capsules)
 	}
 	toRead := make(chan []byte)
+	// enable qlog, so that fuzzing covers converting and encoding qlog events
+	trace := qlogwriter.NewFileSeq(nopWriteCloser{io.Discard})
+	go trace.Run()
 	conn := newProxiedConn(&mockStream{
 		reading:      capsules,
 		toRead:       toRead,
 		datagrams:    datagrams,
 		sendDatagram: sendDatagram,
+		qlogTrace:    trace,
 	}, nil)
 	closeConn := func() {
 		conn.Close()
@@ -236,3 +242,7 @@ func FuzzWritePacket(f *testing.F) {
 		require.Equal(t, orig, b)
 	})
 }
+
+type nopWriteCloser struct{ io.Writer }
+
+func (nopWriteCloser) Close() error { return nil }
