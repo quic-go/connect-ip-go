@@ -66,12 +66,26 @@ func setupConnsWithTracers(t *testing.T, clientTracer, serverTracer func(context
 	req, err := NewRequest(ctx, template)
 	require.NoError(t, err)
 	req.Header().Set("Authorization", "Bearer token")
+	var qconn *quic.Conn
 	client, rsp, err := (&Transport{
 		TLSClientConfig: &tls.Config{ServerName: "localhost", RootCAs: certPool, NextProtos: []string{http3.NextProtoH3}},
 		QUICConfig:      &quic.Config{EnableDatagrams: true, InitialPacketSize: defaultInitialPacketSize, Tracer: clientTracer},
+		DialAddr: func(ctx context.Context, addr string, tlsConf *tls.Config, conf *quic.Config) (*quic.Conn, error) {
+			var err error
+			qconn, err = quic.DialAddr(ctx, addr, tlsConf, conf)
+			return qconn, err
+		},
 	}).Dial(req)
 	require.NoError(t, err)
-	t.Cleanup(func() { client.Close() })
+	t.Cleanup(func() {
+		client.Close()
+		// the QUIC connection is closed in the background
+		select {
+		case <-qconn.Context().Done():
+		case <-time.After(2 * closeTimeout):
+			t.Error("QUIC connection not closed")
+		}
+	})
 	require.Equal(t, rsp.StatusCode, http.StatusOK)
 
 	select {
@@ -122,6 +136,18 @@ func TestAddressAssignment(t *testing.T) {
 	assigned, err = server.ReceiveAddressAssignment(ctx)
 	require.NoError(t, err)
 	require.Empty(t, assigned)
+
+	// an assignment queued right before closing is delivered
+	require.NoError(t, client.AssignAddresses([]netip.Prefix{pref1}))
+	require.NoError(t, client.Close())
+	assigned, err = server.ReceiveAddressAssignment(ctx)
+	require.NoError(t, err)
+	require.Equal(t, []AssignedAddress{{IPPrefix: pref1}}, assigned)
+	_, err = server.ReceiveAddressAssignment(ctx)
+	var closeErr *CloseError
+	require.ErrorAs(t, err, &closeErr)
+	require.True(t, closeErr.Remote)
+	require.NoError(t, closeErr.Unwrap())
 }
 
 func TestRouteAdvertisement(t *testing.T) {

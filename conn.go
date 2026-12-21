@@ -50,6 +50,7 @@ type http3Stream interface {
 	io.ReadWriteCloser
 	ReceiveDatagram(context.Context) ([]byte, error)
 	SendDatagram([]byte) error
+	TryWriteAll([]byte) error
 	CancelRead(quic.StreamErrorCode)
 	CancelWrite(quic.StreamErrorCode)
 	SetWriteDeadline(time.Time) error
@@ -71,6 +72,10 @@ const minMTU = 1280
 // falls behind reading the stream or the application falls behind receiving updates.
 const maxQueuedCapsules = 128
 
+// closeTimeout bounds how long we wait for the peer to close the stream
+// before closing the QUIC connection.
+const closeTimeout = time.Second
+
 type streamWrite struct {
 	Data []byte
 	Fin  bool
@@ -82,6 +87,7 @@ type Conn struct {
 	closeConn   func() error
 	writeNotify chan struct{}
 	writeDone   chan error
+	readDone    chan struct{}
 
 	assignedAddressUpdates  chan []AssignedAddress
 	addressRequests         chan *addressRequestCapsule
@@ -117,6 +123,7 @@ func newProxiedConn(str http3Stream, closeConn func() error) *Conn {
 		qlogger:                 qlogger,
 		writeNotify:             make(chan struct{}, 1),
 		writeDone:               make(chan error, 1),
+		readDone:                make(chan struct{}),
 		assignedAddressUpdates:  make(chan []AssignedAddress, maxQueuedCapsules),
 		addressRequests:         make(chan *addressRequestCapsule, maxQueuedCapsules),
 		availableRouteUpdates:   make(chan []IPRoute, 1),
@@ -143,6 +150,7 @@ func newProxiedConn(str http3Stream, closeConn func() error) *Conn {
 			}
 		}
 		c.mu.Unlock()
+		close(c.readDone)
 		// Capsules are only created while the connection is open, and parsed by this goroutine.
 		// Since the connection is closed now, no more capsules can be logged.
 		if c.qlogger != nil {
@@ -158,8 +166,8 @@ func newProxiedConn(str http3Stream, closeConn func() error) *Conn {
 				c.str.CancelRead(quic.StreamErrorCode(http3.ErrCodeExcessiveLoad))
 				c.str.CancelWrite(quic.StreamErrorCode(http3.ErrCodeExcessiveLoad))
 			} else {
-				// A write can time out while graceful shutdown is pending.
-				c.str.CancelWrite(quic.StreamErrorCode(http3.ErrCodeNoError))
+				// A capsule couldn't be queued during graceful shutdown.
+				c.str.CancelWrite(quic.StreamErrorCode(http3.ErrCodeRequestCanceled))
 			}
 			c.mu.Unlock()
 		}
@@ -534,7 +542,12 @@ func (c *Conn) writeToStream() error {
 			if w.Fin {
 				return c.str.Close()
 			}
-			if _, err := c.str.Write(w.Data); err != nil {
+			n, err := c.str.Write(w.Data)
+			if err != nil && c.ctx.Err() != nil {
+				// Closing interrupts blocked writes. Queue the rest without blocking.
+				err = c.str.TryWriteAll(w.Data[n:])
+			}
+			if err != nil {
 				return err
 			}
 		}
@@ -836,13 +849,20 @@ func (c *Conn) Close() error {
 		c.ctxCancel(&CloseError{Remote: false})
 		_ = c.queueWrite(streamWrite{Fin: true})
 	}
-	closeConn := c.closeConn
-	c.closeConn = nil
 	c.mu.Unlock()
 	err := <-c.writeDone
-	c.str.CancelRead(quic.StreamErrorCode(http3.ErrCodeNoError))
-	if closeConn != nil {
-		return errors.Join(err, closeConn())
+	if c.closeConn == nil {
+		c.str.CancelRead(quic.StreamErrorCode(http3.ErrCodeNoError))
+		return err
 	}
+	// The peer closes the stream once it has read all capsules.
+	// Closing the QUIC connection earlier would discard capsules that weren't delivered yet.
+	go func() {
+		select {
+		case <-c.readDone:
+		case <-time.After(closeTimeout):
+		}
+		_ = c.closeConn()
+	}()
 	return err
 }

@@ -77,6 +77,10 @@ func (m *mockStream) Write(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
+func (m *mockStream) TryWriteAll(p []byte) error {
+	_, err := m.Write(p)
+	return err
+}
 func (m *mockStream) Close() error                     { return nil }
 func (m *mockStream) CancelWrite(quic.StreamErrorCode) {}
 func (m *mockStream) Context() context.Context         { return context.Background() }
