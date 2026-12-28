@@ -636,6 +636,9 @@ func parsePREF64Capsule(r http3.CapsuleReader) (*pref64Capsule, error) {
 		if prefix.Addr().Is4In6() {
 			return nil, errors.New("IPv4-mapped IPv6 addresses are not valid NAT64 prefixes")
 		}
+		if prefix != prefix.Masked() {
+			return nil, errors.New("NAT64 prefix is not masked")
+		}
 		prefixes = append(prefixes, prefix)
 	}
 	return &pref64Capsule{Prefixes: prefixes}, nil
