@@ -887,11 +887,6 @@ func TestParsePREF64Capsule(t *testing.T) {
 		netip.MustParsePrefix("64:ff9b::/96"),
 		netip.MustParsePrefix("2001:db8::/32"),
 	}}, capsule)
-	t.Run("unmasked prefix", func(t *testing.T) {
-		data := []byte{32, 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 1, 0, 0}
-		_, err := parsePREF64Capsule(newCapsuleReader(t, capsuleTypePREF64, data))
-		require.ErrorContains(t, err, "NAT64 prefix is not masked")
-	})
 }
 
 func TestParsePREF64CapsuleLimit(t *testing.T) {
@@ -949,6 +944,11 @@ func TestParsePREF64CapsuleInvalid(t *testing.T) {
 		require.ErrorContains(t, err, "IPv4-mapped IPv6 addresses are not valid NAT64 prefixes")
 	})
 
+	t.Run("unmasked prefix", func(t *testing.T) {
+		data := []byte{32, 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 1, 0, 0}
+		_, err := parsePREF64Capsule(newCapsuleReader(t, capsuleTypePREF64, data))
+		require.ErrorContains(t, err, "NAT64 prefix is not masked")
+	})
 	t.Run("length not a multiple of 13", func(t *testing.T) {
 		_, err := parsePREF64Capsule(newCapsuleReader(t, capsuleTypePREF64, make([]byte, 12)))
 		require.ErrorContains(t, err, "length is not a multiple of 13")
