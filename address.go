@@ -64,7 +64,7 @@ func (r *AddressRequest) Respond(assignments, additional []netip.Prefix) error {
 			} else {
 				p = rejectedIPv6Prefix
 			}
-		} else if !p.IsValid() || p != p.Masked() {
+		} else if !p.IsValid() || p != p.Masked() || p.Addr().Zone() != "" {
 			return fmt.Errorf("connect-ip: invalid assigned prefix %d: %s", i, p)
 		}
 		capsule.AssignedAddresses = append(
@@ -73,7 +73,7 @@ func (r *AddressRequest) Respond(assignments, additional []netip.Prefix) error {
 		)
 	}
 	for i, p := range additional {
-		if !p.IsValid() || p != p.Masked() {
+		if !p.IsValid() || p != p.Masked() || p.Addr().Zone() != "" {
 			return fmt.Errorf("connect-ip: invalid additional prefix %d: %s", i, p)
 		}
 		capsule.AssignedAddresses = append(capsule.AssignedAddresses, AssignedAddress{IPPrefix: p})

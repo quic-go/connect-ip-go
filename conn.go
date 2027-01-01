@@ -216,7 +216,7 @@ func (c *Conn) RequestAddresses(prefixes []netip.Prefix) ([]AddressRequestID, er
 		return nil, errors.New("connect-ip: address request must contain at least one prefix")
 	}
 	for i, p := range prefixes {
-		if !p.IsValid() || p != p.Masked() {
+		if !p.IsValid() || p != p.Masked() || p.Addr().Zone() != "" {
 			return nil, fmt.Errorf("connect-ip: invalid requested prefix %d: %s", i, p)
 		}
 	}
@@ -296,7 +296,7 @@ func (c *Conn) AssignAddresses(prefixes []netip.Prefix) error {
 func (c *Conn) sendAddressAssignment(capsule *addressAssignCapsule) error {
 	for i, addr := range capsule.AssignedAddresses {
 		p := addr.IPPrefix
-		if !p.IsValid() || p != p.Masked() {
+		if !p.IsValid() || p != p.Masked() || p.Addr().Zone() != "" {
 			return fmt.Errorf("connect-ip: invalid assigned prefix %d: %s", i, p)
 		}
 	}
