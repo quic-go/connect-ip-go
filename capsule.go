@@ -553,7 +553,7 @@ func parseDomain(r http3.CapsuleReader) (string, error) {
 	return string(b), nil
 }
 
-func (c *dnsAssignCapsule) append(b []byte) []byte {
+func (c *dnsAssignCapsule) payload() []byte {
 	payload := make([]byte, 0, 256)
 	for _, cfg := range c.DNSConfigurations {
 		payload = quicvarint.Append(payload, uint64(len(cfg.Nameservers)))
@@ -590,6 +590,11 @@ func (c *dnsAssignCapsule) append(b []byte) []byte {
 			payload = appendDomain(payload, domain)
 		}
 	}
+	return payload
+}
+
+func (c *dnsAssignCapsule) append(b []byte) []byte {
+	payload := c.payload()
 	b = quicvarint.Append(b, uint64(capsuleTypeDNSAssign))
 	b = quicvarint.Append(b, uint64(len(payload)))
 	return append(b, payload...)

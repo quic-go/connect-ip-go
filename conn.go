@@ -181,6 +181,9 @@ func newProxiedConn(str http3Stream, closeConn func() error) *Conn {
 // AdvertiseRoute schedules an advertisement of the available routes to the peer.
 // It returns once the advertisement has been queued.
 func (c *Conn) AdvertiseRoute(routes []IPRoute) error {
+	if len(routes) > maxRoutesPerCapsule {
+		return fmt.Errorf("connect-ip: route advertisement contains too many routes: %d (maximum %d)", len(routes), maxRoutesPerCapsule)
+	}
 	if err := validateRouteAdvertisement(routes); err != nil {
 		return err
 	}
@@ -212,6 +215,9 @@ func (c *Conn) AdvertiseRoute(routes []IPRoute) error {
 // An unspecified address (0.0.0.0 or ::) requests any address of that family,
 // with the prefix length indicating the preferred size.
 func (c *Conn) RequestAddresses(prefixes []netip.Prefix) ([]AddressRequestID, error) {
+	if len(prefixes) > maxAddressesPerCapsule {
+		return nil, fmt.Errorf("connect-ip: address request contains too many prefixes: %d (maximum %d)", len(prefixes), maxAddressesPerCapsule)
+	}
 	if len(prefixes) == 0 {
 		return nil, errors.New("connect-ip: address request must contain at least one prefix")
 	}
@@ -294,6 +300,9 @@ func (c *Conn) AssignAddresses(prefixes []netip.Prefix) error {
 }
 
 func (c *Conn) sendAddressAssignment(capsule *addressAssignCapsule) error {
+	if len(capsule.AssignedAddresses) > maxAddressesPerCapsule {
+		return fmt.Errorf("connect-ip: address assignment contains too many addresses: %d (maximum %d)", len(capsule.AssignedAddresses), maxAddressesPerCapsule)
+	}
 	for i, addr := range capsule.AssignedAddresses {
 		p := addr.IPPrefix
 		if !p.IsValid() || p != p.Masked() {
@@ -338,7 +347,11 @@ func (c *Conn) SendDNSConfiguration(configurations []DNSConfiguration) error {
 			return fmt.Errorf("invalid DNS configuration: %w", err)
 		}
 	}
-	return c.sendCapsule(&dnsAssignCapsule{DNSConfigurations: configurations})
+	capsule := &dnsAssignCapsule{DNSConfigurations: configurations}
+	if size := len(capsule.payload()); size > maxDNSAssignCapsuleSize {
+		return fmt.Errorf("connect-ip: DNS_ASSIGN capsule too large: %d bytes (maximum %d)", size, maxDNSAssignCapsuleSize)
+	}
+	return c.sendCapsule(capsule)
 }
 
 // ReceiveDNSConfiguration waits for the next DNS configuration update from the peer.
@@ -358,6 +371,9 @@ func (c *Conn) ReceiveDNSConfiguration(ctx context.Context) ([]DNSConfiguration,
 // IPv6/IPv4 address synthesis. It returns once the update has been queued. An
 // empty slice clears the previously sent configuration.
 func (c *Conn) SendPREF64Configuration(prefixes []netip.Prefix) error {
+	if len(prefixes) > maxPREF64Prefixes {
+		return fmt.Errorf("connect-ip: PREF64 capsule contains too many prefixes: %d (maximum %d)", len(prefixes), maxPREF64Prefixes)
+	}
 	for i, prefix := range prefixes {
 		if !prefix.IsValid() || !prefix.Addr().Is6() || prefix.Addr().Is4In6() {
 			return fmt.Errorf("invalid NAT64 prefix %d: not an IPv6 prefix", i)

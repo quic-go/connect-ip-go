@@ -321,6 +321,10 @@ func TestPREF64Configuration(t *testing.T) {
 			"not an IPv6 prefix",
 		)
 		require.ErrorContains(t,
+			conn.SendPREF64Configuration(make([]netip.Prefix, maxPREF64Prefixes+1)),
+			"too many prefixes",
+		)
+		require.ErrorContains(t,
 			conn.SendPREF64Configuration([]netip.Prefix{
 				netip.MustParsePrefix("2001:db8::/80"),
 			}),
